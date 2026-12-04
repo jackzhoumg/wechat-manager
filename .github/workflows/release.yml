@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 需要历史 tag 来生成"完整变更"链接
 
       - name: Unit tests
         run: ./scripts/test.sh
@@ -29,6 +31,9 @@ jobs:
       - name: Package
         run: ./scripts/package.sh
 
+      - name: Release notes
+        run: ./scripts/release-notes.sh "$GITHUB_REF_NAME" > build/release-notes.md
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,5 +42,5 @@ jobs:
             "build/WeChatManager-${GITHUB_REF_NAME}.dmg" \
             "build/WeChatManager-${GITHUB_REF_NAME}.zip" \
             "build/WeChatManager-${GITHUB_REF_NAME}.sha256" \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes
+            --title "WeChatManager $GITHUB_REF_NAME" \
+            --notes-file build/release-notes.md

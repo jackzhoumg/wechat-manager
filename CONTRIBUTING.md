@@ -23,6 +23,7 @@
 - 涉及窗口隐藏、签名、真实微信的改动没法在 CI 里测，请在 PR 里写清楚你在什么 macOS 和微信版本上手动验证过哪些步骤。
 - 改了分身的构建方式（`CloneBuilder`），记得把 `CloneBuilder.layout` 加 1，已有用户会收到重建提示。
 - 在 `CHANGELOG.md` 的"未发布"下面加一行。
+- 改了 README 时，`README.md`（中文）和 `README.en.md`（英文）要一起改，两份内容保持一致。截图分别放在 `docs/images/` 和 `docs/images/en/`，用对应语言的界面截。
 
 ## 代码风格
 
@@ -41,6 +42,9 @@
 
 ## 发布
 
-1. 更新 `VERSION` 和 `CHANGELOG.md`。
-2. 打 tag 并推送：`git tag v0.2.0 && git push origin v0.2.0`。
-3. `release.yml` 会自动编译、打包并创建 GitHub Release。
+1. 把 `CHANGELOG.md` 里"未发布"下面的内容移到新的版本标题下，比如 `## [0.3.0] - 2026-12-20`。
+2. 更新 `VERSION`，提交并推送到 `main`，等 CI 通过。
+3. 打 tag 并推送：`git tag -a v0.3.0 -m "WeChatManager 0.3.0" && git push origin v0.3.0`。
+4. `release.yml` 会自动编译通用版本、打包 DMG / zip，并创建 GitHub Release。Release 的说明由 `scripts/release-notes.sh` 从 CHANGELOG 里这个版本的那一节生成，附截图、安装步骤和"完整变更"链接；CHANGELOG 里没有这一节时发布会失败。
+
+本地预览 Release 说明：`./scripts/release-notes.sh v0.3.0`。

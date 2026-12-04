@@ -1,3 +1,5 @@
+<p align="right"><b>简体中文</b> | <a href="README.en.md">English</a></p>
+
 <p align="center">
   <img src="docs/images/icon.png" width="128" alt="WeChatManager">
 </p>
@@ -10,17 +12,18 @@
 
 <p align="center">
   <a href="https://github.com/jackzhoumg/wechat-manager/actions/workflows/ci.yml"><img src="https://github.com/jackzhoumg/wechat-manager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/jackzhoumg/wechat-manager/releases/latest"><img src="https://img.shields.io/github/v/release/jackzhoumg/wechat-manager?label=下载" alt="Release"></a>
-  <img src="https://img.shields.io/badge/macOS-13%2B-black" alt="macOS 13+">
-  <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-通用-blue" alt="Universal">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="MIT"></a>
+  <a href="https://github.com/jackzhoumg/wechat-manager/releases/latest"><img src="https://img.shields.io/github/v/release/jackzhoumg/wechat-manager" alt="Release"></a>
+  <a href="https://github.com/jackzhoumg/wechat-manager/releases"><img src="https://img.shields.io/github/downloads/jackzhoumg/wechat-manager/total" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple" alt="macOS 13+">
+  <img src="https://img.shields.io/badge/arch-Universal-blue" alt="Universal">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/jackzhoumg/wechat-manager" alt="License"></a>
 </p>
 
 <p align="center">
   <a href="#下载安装">下载安装</a> ·
   <a href="#功能一览">功能一览</a> ·
   <a href="#常见问题">常见问题</a> ·
-  <a href="#english">English</a>
+  <a href="#支持作者">支持作者</a>
 </p>
 
 ---
@@ -71,15 +74,22 @@
 - **自动检查更新**：每天最多查一次 GitHub，有新版本会提示，可以关掉。
 - **轻**：空闲时 CPU 占用 0%，内存约 17 MB。全部靠系统事件驱动，不轮询。
 
-<p align="center">
-  <img src="docs/images/create.png" width="480" alt="新建分身"><br>
-  <sub>新建分身：普通分身直接显示在程序坞，隐私分身藏起来</sub>
-</p>
-
-<p align="center">
-  <img src="docs/images/settings.png" width="480" alt="设置"><br>
-  <sub>外观：主题、强调色和菜单栏图标</sub>
-</p>
+<table>
+  <tr>
+    <td><img src="docs/images/create.png" alt="新建分身"></td>
+    <td><img src="docs/images/shortcuts.png" alt="快捷键"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>新建分身：普通分身显示在程序坞，隐私分身藏起来</sub></td>
+    <td align="center"><sub>快捷键：键帽样式，点一下就能录制新组合</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/appearance.png" alt="外观"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>外观：浅色 / 深色主题、6 种强调色、可伪装的菜单栏图标</sub></td>
+  </tr>
+</table>
 
 ## 下载安装
 
@@ -161,9 +171,12 @@ WeChatManager 只复制 App、改配置文件，不注入代码、不修改通�
 
 WeChatManager 免费开源。如果它帮你省了事，欢迎请作者喝杯咖啡 ☕️，支持继续更新。
 
-<p align="center">
-  <sub>微信支付 / 支付宝收款码即将上线，也可以在 App 的「关于」页找到。</sub>
-</p>
+<table align="center">
+  <tr>
+    <td align="center"><img src="assets/donate-wechat.png" width="200" alt="微信支付"><br><b>微信支付</b></td>
+    <td align="center"><img src="assets/donate-alipay.png" width="200" alt="支付宝"><br><b>支付宝</b></td>
+  </tr>
+</table>
 
 觉得好用也欢迎点个 ⭐️ Star，让更多人看到。
 
@@ -175,7 +188,7 @@ WeChatManager 免费开源。如果它帮你省了事，欢迎请作者喝杯咖
 ./scripts/package.sh    # 打包 DMG 和 zip
 ```
 
-贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)，更新记录见 [CHANGELOG.md](CHANGELOG.md)，安全问题见 [SECURITY.md](SECURITY.md)。
 
 ## 免责声明
 
@@ -184,21 +197,3 @@ WeChatManager 免费开源。如果它帮你省了事，欢迎请作者喝杯咖
 ## 许可证
 
 [MIT](LICENSE)
-
----
-
-## English
-
-**Run several WeChat accounts on one Mac, and hide them in one keystroke.**
-
-WeChatManager is a lightweight menu bar app. It makes a copy of WeChat in about 5 seconds; each copy signs in to its own account with separate chat history. The original WeChat is never modified.
-
-- **Regular clones** show in the Dock under the name you choose.
-- **Private clones** stay out of the Dock and ⌘Tab, hide automatically on screen lock, sleep or idle, and need Touch ID to open. Locking is optional.
-- **Shortcuts**: `⌃⌥H` boss key hides every WeChat window, `⌃⌥1`–`⌃⌥9` open a clone, `⌃⌥L` locks, `⌃⌥M` opens the main window.
-- **Follows WeChat updates**: rebuild all clones in one click, keeping chat history and login.
-- Auto-start clones at login, inconspicuous or hidden menu bar icon, Chinese and English UI, 0% idle CPU, about 17 MB of memory.
-
-Download the DMG from [Releases](https://github.com/jackzhoumg/wechat-manager/releases/latest) (macOS 13+, Apple Silicon and Intel), or build with `./scripts/build.sh`. The release is not notarized; run `xattr -dr com.apple.quarantine /Applications/WeChatManager.app` once after installing.
-
-**Disclaimer:** not affiliated with Tencent. Running copies of the WeChat client may violate its terms of service and may get accounts restricted. Use only with your own accounts, at your own risk.
