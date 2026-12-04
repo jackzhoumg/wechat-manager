@@ -17,7 +17,28 @@ enum CloneBuilder {
     static let fm = FileManager.default
 
     /// 分身格式版本。改了分身的构建方式就加 1，已有分身会提示重建
-    static let layout = 3
+    /// 4：去掉 App Store 收据 _MASReceipt。带着它，App Store 会把分身当成一份旧版微信，
+    ///    以 root 身份"更新"成官方原版，分身就被替换掉了（BundleID 变回原版，文件归 root）。
+    static let layout = 4
+
+    /// 分身文件的状态
+    enum Health: Equatable {
+        case ok
+        case missing    // 分身 App 不见了（被手动删了）
+        case replaced   // 被替换成了别的 App（比如被 App Store 更新成了原版微信）
+    }
+
+    /// 只读 Info.plist，很便宜，可以在打开菜单 / 窗口时调用
+    static func health(appURL: URL, bundleID: String) -> Health {
+        let plist = appURL.appendingPathComponent("Contents/Info.plist")
+        guard let dict = NSDictionary(contentsOf: plist) else { return .missing }
+        return (dict["CFBundleIdentifier"] as? String) == bundleID ? .ok : .replaced
+    }
+
+    /// 去掉 App Store 收据，App Store 就不会再把分身当成可以更新的微信
+    static func stripAppStoreReceipt(in app: URL) {
+        try? fm.removeItem(at: app.appendingPathComponent("Contents/_MASReceipt"))
+    }
 
     /// 创建分身的步骤，界面上逐个打勾
     static let steps = ["复制微信", "修改配置", "生成图标", "签名"]
@@ -40,6 +61,7 @@ enum CloneBuilder {
         try fm.copyItem(at: Paths.originalApp, to: staging)
         // 去掉分享扩展和文件提供程序扩展，避免和原版微信的扩展重复注册
         try? fm.removeItem(at: staging.appendingPathComponent("Contents/PlugIns"))
+        stripAppStoreReceipt(in: staging)
 
         progress?(1)
         try patchInfoPlist(in: staging, bundleID: profile.bundleID,
@@ -49,7 +71,7 @@ enum CloneBuilder {
         progress?(3)
         try SigningIdentity.sign(staging)
 
-        if fm.fileExists(atPath: dst.path) { try fm.removeItem(at: dst) }
+        if fm.fileExists(atPath: dst.path) { try removeTree(dst) }
         try fm.moveItem(at: staging, to: dst)
         LSRegisterURL(dst as CFURL, true)
         progress?(steps.count)
@@ -58,7 +80,33 @@ enum CloneBuilder {
 
     static func removeApp(_ profile: Profile) throws {
         if fm.fileExists(atPath: profile.appURL.path) {
-            try fm.removeItem(at: profile.appURL)
+            try removeTree(profile.appURL)
+        }
+    }
+
+    /// 删除 Clones 目录下的一个分身。普通权限删不掉时（比如被 App Store 改成了 root 所有），
+    /// 弹出系统的管理员密码框再删。只允许删 Clones 目录里面的东西，防止误删。
+    static func removeTree(_ url: URL) throws {
+        let target = url.standardizedFileURL.path
+        let base = Paths.clones.standardizedFileURL.path + "/"
+        guard target.hasPrefix(base), target.count > base.count, !target.contains("/../") else {
+            throw CloneError.message(L("拒绝删除分身目录以外的文件：%@", target))
+        }
+        do {
+            try fm.removeItem(at: url)
+        } catch {
+            guard fm.fileExists(atPath: target) else { return }
+            // 路径放进 AppleScript 字符串前转义 \ 和 "，再用 quoted form 交给 shell
+            let escaped = target.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            let script = "do shell script \"/bin/rm -rf \" & quoted form of \"\(escaped)\" with prompt \"\(L("WeChatManager 需要管理员权限来删除旧的分身文件。"))\" with administrator privileges"
+            do {
+                try run("/usr/bin/osascript", ["-e", script])
+            } catch {
+                throw CloneError.message(L("没有权限删除 %@。可以在终端执行下面的命令后重试：", target) + "\n\nsudo rm -rf '" + target + "'")
+            }
+            if fm.fileExists(atPath: target) {
+                throw CloneError.message(L("没有权限删除 %@。可以在终端执行下面的命令后重试：", target) + "\n\nsudo rm -rf '" + target + "'")
+            }
         }
     }
 

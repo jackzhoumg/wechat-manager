@@ -202,9 +202,18 @@ struct CloneRow: View {
                     if let key = model.shortcutLabel(for: p) {
                         Text(key).font(.caption.monospaced()).foregroundStyle(.tertiary)
                     }
-                    if p.needsRebuild(originalVersion: model.originalVersion) {
-                        Label(L("需要重建"), systemImage: "exclamationmark.circle.fill")
-                            .font(.caption).foregroundStyle(.orange)
+                    switch model.healthOf(p) {
+                    case .replaced:
+                        Label(L("已被系统替换，需要修复"), systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(.red)
+                    case .missing:
+                        Label(L("分身文件丢失，需要修复"), systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(.red)
+                    case .ok:
+                        if p.needsRebuild(originalVersion: model.originalVersion) {
+                            Label(L("需要重建"), systemImage: "exclamationmark.circle.fill")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
                     }
                 }
             }
@@ -212,8 +221,14 @@ struct CloneRow: View {
             if running {
                 Button(L("退出")) { model.quit(p) }.buttonStyle(.borderless).foregroundStyle(.secondary)
             }
-            Button(running ? L("显示") : L("启动")) { model.open(p) }
-                .disabled(model.job != nil)
+            if model.isBroken(p) {
+                Button(L("修复")) { model.offerRepair(p) }
+                    .buttonStyle(.borderedProminent).focusable(false)
+                    .disabled(model.job != nil)
+            } else {
+                Button(running ? L("显示") : L("启动")) { model.open(p) }
+                    .disabled(model.job != nil)
+            }
             Menu {
                 Toggle(L("隐私分身（不在程序坞显示，可加锁）"), isOn: Binding(
                     get: { p.isPrivacy }, set: { model.setPrivacy(p, privacy: $0) }))

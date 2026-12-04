@@ -32,6 +32,7 @@ WeChatManager 是一个 SwiftUI 菜单栏应用（`MenuBarExtra`），另有一�
 
 1. `FileManager.copyItem` 复制 `/Applications/WeChat.app` 到临时目录。APFS 上这一步是克隆，几乎不占空间；但后面重新签名会改写每个二进制文件，这些文件不再和原版共用磁盘，所以一个分身实际占约 600 MB（原版 1.4 GB）。
 2. 删除 `Contents/PlugIns`（分享扩展、文件提供程序扩展），避免和原版重复注册。
+   删除 `Contents/_MASReceipt`（App Store 购买收据）。带着它，App Store 会把分身当成一份可以更新的旧版微信，以 root 身份把整个 App 替换成官方新版：BundleID 变回 `com.tencent.xinWeChat`、签名变回腾讯、文件归 root。0.2.0 及以前的版本有这个问题。
 3. 修改 `Info.plist`：
    - `CFBundleIdentifier` 改为 `com.tencent.xinWeChatWM<N>`。微信是沙盒 App，数据目录按 BundleID 区分，所以每个分身的数据互相独立。
    - `CFBundleDisplayName`、`CFBundleName` 改成备注名。微信各语言的 `InfoPlist.strings` 会覆盖它，所以每个 `.lproj` 里的也要改。这些文件是 UTF-16 的 OpenStep 文本格式，`PropertyListSerialization` 能读不能写，统一写回二进制 plist。
@@ -41,6 +42,14 @@ WeChatManager 是一个 SwiftUI 菜单栏应用（`MenuBarExtra`），另有一�
 5. 用固定证书执行 `codesign --force --deep` 重签，再移动到 `Clones/WeChat-<N>.app`。
 
 `CloneBuilder.layout` 是分身格式版本号。改了分身的构建方式就把它加 1，已有的分身会在菜单里提示重建。
+
+### 分身健康检查
+
+`CloneBuilder.health` 读分身的 `Info.plist`：文件不在是 `missing`，BundleID 和配置里的不一致是 `replaced`（比如被 App Store 替换了）。打开菜单 / 窗口、打开分身前、重建后都会检查。坏掉的分身不能打开、不会自动启动，界面上显示"需要修复"。被替换的分身用的是原版的 BundleID，如果放行，打开的是主号的数据目录。
+
+### 删除
+
+`CloneBuilder.removeTree` 先用普通权限删；删不掉（文件归 root）时，通过 `osascript` 的 `with administrator privileges` 弹出系统密码框再删。删除前检查目标必须在 `Clones/` 目录里面，路径先转义再用 AppleScript 的 `quoted form` 交给 shell。
 
 ## 为什么用固定证书而不是 ad-hoc 签名
 

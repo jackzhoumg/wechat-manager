@@ -17,10 +17,18 @@ struct Profile: Codable, Identifiable, Equatable {
     var appURL: URL { Paths.clones.appendingPathComponent("WeChat-\(id).app") }
 
     /// 头像上显示的字：名字以字母或数字结尾取最后一个，否则取第一个
+    /// 角标上的字：一般取第一个字（"jack" → J，"工作号" → 工）。
+    /// 名字是"中文 + 单个字母 / 数字"或"… + 空格 + 单个字母 / 数字"时取结尾那个（"小号 A" → A，"账号2" → 2），
+    /// 因为这类名字的区别就在结尾。
     var initial: String {
-        guard let last = name.last else { return "?" }
-        if last.isASCII && (last.isLetter || last.isNumber) { return String(last).uppercased() }
-        return String(name.first!)
+        let chars = Array(name.trimmingCharacters(in: .whitespaces))
+        guard let first = chars.first, let last = chars.last else { return "?" }
+        let isTag = { (c: Character) in c.isASCII && (c.isLetter || c.isNumber) }
+        if chars.count >= 2, isTag(last) {
+            let prev = chars[chars.count - 2]
+            if prev == " " || !prev.isASCII { return String(last).uppercased() }
+        }
+        return String(first).uppercased()
     }
 
     var color: NSColor { NSColor(hex: colorHex) ?? .systemBlue }

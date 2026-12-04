@@ -149,6 +149,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var originalVersion: String?
     @Published private(set) var axTrusted = false
     @Published private(set) var update: UpdateChecker.Release?
+    /// 每个分身文件的状态；不在字典里当作正常
+    @Published private(set) var health: [Int: CloneBuilder.Health] = [:]
     @Published private(set) var bossHidden = false             // 老板键藏起了窗口
     @Published var sheet: Sheet?
 
@@ -163,11 +165,28 @@ final class AppModel: ObservableObject {
     /// 锁定时隐私分身不出现在任何列表里
     var visibleProfiles: [Profile] { locked ? profiles.filter { !$0.isPrivacy } : profiles }
 
-    var outdated: [Profile] { profiles.filter { $0.needsRebuild(originalVersion: originalVersion) } }
+    /// 需要重建的分身：分身文件丢了 / 被替换了，原版微信升级了，或者分身格式变了
+    var outdated: [Profile] {
+        profiles.filter { isBroken($0) || $0.needsRebuild(originalVersion: originalVersion) }
+    }
 
     var outdatedReason: String {
+        if profiles.contains(where: isBroken) { return L("有分身需要修复") }
         if let v = originalVersion, outdated.contains(where: { $0.builtVersion != v }) { return L("微信已更新到 %@", v) }
         return L("分身需要更新")
+    }
+
+    func healthOf(_ p: Profile) -> CloneBuilder.Health { health[p.id] ?? .ok }
+    func isBroken(_ p: Profile) -> Bool { healthOf(p) != .ok }
+
+    /// 检查每个分身的 Info.plist。只读文件，打开菜单 / 窗口和重建后调用
+    func refreshHealth() {
+        var h: [Int: CloneBuilder.Health] = [:]
+        for p in profiles {
+            let s = CloneBuilder.health(appURL: p.appURL, bundleID: p.bundleID)
+            if s != .ok { h[p.id] = s }
+        }
+        if h != health { health = h }
     }
 
     var originalInstalled: Bool { originalVersion != nil }
@@ -215,6 +234,7 @@ final class AppModel: ObservableObject {
         registerHotKeys()
         guardian.onShown = { [weak self] pid in self?.cloneShown(pid) }
         axTrusted = guardian.trusted
+        refreshHealth()
 
         if showsLock {
             locked = true
@@ -365,11 +385,32 @@ final class AppModel: ObservableObject {
 
     /// 打开分身；隐私分身在锁定时先解锁。已经在运行就发"重新打开"事件，让微信显示主窗口
     func open(_ p: Profile) {
+        // 分身坏了就不能打开：被替换成原版的分身会用原版的 BundleID，打开它等于打开主号的数据
+        refreshHealth()
+        if isBroken(p) { offerRepair(p); return }
         if p.isPrivacy {
             unlock { [weak self] in self?.reveal(p) }
         } else {
             reveal(p)
         }
+    }
+
+    /// 分身坏了：说明原因，问要不要修复（重建分身，聊天记录保留）
+    func offerRepair(_ p: Profile) {
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = L("「%@」需要修复", p.name)
+        switch healthOf(p) {
+        case .replaced:
+            a.informativeText = L("这个分身被替换成了原版微信（通常是 App Store 自动更新了它）。为了不误开主号的数据，暂时不能打开。") + "\n\n" + L("修复会重新生成分身，聊天记录和登录状态都保留。")
+        case .missing, .ok:
+            a.informativeText = L("分身的 App 文件不见了。") + "\n\n" + L("修复会重新生成分身，聊天记录和登录状态都保留。")
+        }
+        a.addButton(withTitle: L("修复"))
+        a.addButton(withTitle: L("取消"))
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        unlock { [weak self] in self?.rebuild([p], title: L("正在修复「%@」…", p.name)) }
     }
 
     private func reveal(_ p: Profile) {
@@ -399,7 +440,7 @@ final class AppModel: ObservableObject {
 
     /// WeChatManager 启动时打开设了"自动启动"的分身，不抢焦点；隐私分身启动后会被立即藏起
     private func startAutoStartClones() {
-        for p in profiles where p.startsAutomatically && !isRunning(p) {
+        for p in profiles where p.startsAutomatically && !isRunning(p) && !isBroken(p) {
             launch(p.appURL, activate: false)
         }
     }
@@ -505,6 +546,7 @@ final class AppModel: ObservableObject {
     func refreshAll() {
         refreshPermission()
         refreshOriginalVersion()
+        refreshHealth()
         refreshRunning()
     }
 
@@ -651,6 +693,7 @@ final class AppModel: ObservableObject {
                 }
             }
             self.persist()
+            self.refreshHealth()
             for p in wasRunning where ok[p.id] != nil {
                 if let latest = self.profiles.first(where: { $0.id == p.id }) { self.reveal(latest) }
             }

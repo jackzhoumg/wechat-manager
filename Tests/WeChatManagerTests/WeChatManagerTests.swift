@@ -15,11 +15,14 @@ import Testing
     }
 
     @Test(arguments: [
-        ("小号 A", "A"),      // 以字母结尾取最后一个
+        ("小号 A", "A"),      // "… 空格 + 单个字母"取结尾
         ("小号 b", "B"),      // 转大写
-        ("账号2", "2"),       // 以数字结尾取最后一个
+        ("账号2", "2"),       // "中文 + 单个数字"取结尾
         ("客服号", "客"),      // 中文取第一个
         ("工作号", "工"),
+        ("jack", "J"),        // 英文名取第一个字母，不是最后一个
+        ("Work2", "W"),       // 英文 + 数字也取第一个
+        ("  小号 C ", "C"),   // 首尾空格不算
     ])
     func initial(name: String, expected: String) {
         #expect(profile(name).initial == expected)
@@ -204,5 +207,55 @@ import Testing
     ])
     func compare(a: String, b: String, newer: Bool) {
         #expect(UpdateChecker.isNewer(a, than: b) == newer)
+    }
+}
+
+
+@Suite struct AppStoreReplacementTests {
+    private func makeApp(bundleID: String, receipt: Bool) throws -> URL {
+        let fm = FileManager.default
+        let app = fm.temporaryDirectory.appendingPathComponent("wm-test-\(UUID().uuidString).app")
+        let contents = app.appendingPathComponent("Contents")
+        try fm.createDirectory(at: contents, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": bundleID], format: .binary, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        if receipt {
+            let r = contents.appendingPathComponent("_MASReceipt")
+            try fm.createDirectory(at: r, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: r.appendingPathComponent("receipt"))
+        }
+        return app
+    }
+
+    @Test func stripsAppStoreReceipt() throws {
+        // 带着收据的分身会被 App Store 当成旧版微信"更新"掉
+        let app = try makeApp(bundleID: "com.tencent.xinWeChatWM1", receipt: true)
+        defer { try? FileManager.default.removeItem(at: app) }
+        CloneBuilder.stripAppStoreReceipt(in: app)
+        #expect(!FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/_MASReceipt").path))
+        #expect(FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/Info.plist").path))
+    }
+
+    @Test func detectsReplacedAndMissingClones() throws {
+        let ok = try makeApp(bundleID: "com.tencent.xinWeChatWM1", receipt: false)
+        let replaced = try makeApp(bundleID: "com.tencent.xinWeChat", receipt: true)   // 被更新成了原版
+        defer { [ok, replaced].forEach { try? FileManager.default.removeItem(at: $0) } }
+        #expect(CloneBuilder.health(appURL: ok, bundleID: "com.tencent.xinWeChatWM1") == .ok)
+        #expect(CloneBuilder.health(appURL: replaced, bundleID: "com.tencent.xinWeChatWM1") == .replaced)
+        #expect(CloneBuilder.health(appURL: URL(fileURLWithPath: "/nonexistent/WeChat-9.app"),
+                                    bundleID: "com.tencent.xinWeChatWM9") == .missing)
+    }
+
+    @Test(arguments: ["/Applications/WeChat.app", "/tmp", NSHomeDirectory(),
+                      Paths.clones.path, Paths.clones.path + "/../profiles.json"])
+    func refusesToDeleteOutsideClones(_ path: String) {
+        // 提权删除前必须确认目标在 Clones 目录里，任何其他路径都拒绝
+        #expect(throws: CloneError.self) { try CloneBuilder.removeTree(URL(fileURLWithPath: path)) }
+    }
+
+    @Test func newClonesNeedRebuildForReceiptFix() {
+        // 旧格式（还带着收据）的分身会提示重建
+        let old = Profile(id: 1, name: "A", colorHex: "#FF9500", builtVersion: "4.1.15", layout: 3, privacy: true)
+        #expect(old.needsRebuild(originalVersion: "4.1.15"))
     }
 }

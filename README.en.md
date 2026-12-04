@@ -145,6 +145,9 @@ No. All clones are signed with the same fixed certificate, so macOS still treats
 **Can my account get banned?**
 WeChatManager only copies the app and edits its configuration files. It doesn't inject code, modify network traffic or automate anything, so it's a different kind of tool from cheat plugins. Still, a clone isn't an official client, so there's a theoretical risk of login restrictions. Weigh that for important accounts.
 
+**A clone opens the original WeChat and can't be deleted?**
+This affected 0.2.0 and earlier: the App Store treated the clone as an old copy of WeChat and "updated" it into the original. After upgrading to 0.2.1, the clone card shows "needs repair". Click Repair and chat history is kept. If old files need deleting, WeChatManager asks for your login password once.
+
 **How do I delete a clone?**
 Clone card "…" menu → Delete. You can choose whether to delete its chat history too. If some folders can't be deleted (the system-protected `~/Library/Containers/...`), drag them to the Trash in Finder.
 
