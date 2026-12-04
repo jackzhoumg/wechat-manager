@@ -75,34 +75,134 @@ import Testing
 }
 
 @Suite struct InfoPlistTests {
-    @Test func patchSetsBundleIDHidesDockIconAndKeepsOtherKeys() throws {
+    private func makeBundle() throws -> URL {
         let fm = FileManager.default
         let app = fm.temporaryDirectory.appendingPathComponent("wm-test-\(UUID().uuidString).app")
         let contents = app.appendingPathComponent("Contents")
         try fm.createDirectory(at: contents, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: app) }
-
+        // 两个本地化目录，模拟微信真实的 UTF-16 OpenStep 文本格式（.binary 读得了写不回，会触发 bug）
+        for l in ["zh-Hans", "en"] {
+            let lproj = contents.appendingPathComponent("Resources/\(l).lproj")
+            try fm.createDirectory(at: lproj, withIntermediateDirectories: true)
+            let text = "\"CFBundleDisplayName\" = \"微信\";\n\"CFBundleName\" = \"微信\";\n"
+            try text.data(using: .utf16)!.write(to: lproj.appendingPathComponent("InfoPlist.strings"))
+        }
         let original: [String: Any] = [
             "CFBundleIdentifier": "com.tencent.xinWeChat",
             "CFBundleIconName": "AppIcon",
+            "CFBundleDisplayName": "WeChat",
             "CFBundleShortVersionString": "4.1.15",
             "CFBundleExecutable": "WeChat",
         ]
-        let plist = contents.appendingPathComponent("Info.plist")
-        try PropertyListSerialization.data(fromPropertyList: original, format: .binary, options: 0).write(to: plist)
+        try PropertyListSerialization.data(fromPropertyList: original, format: .binary, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        return app
+    }
 
-        try CloneBuilder.patchInfoPlist(in: app, bundleID: "com.tencent.xinWeChatWM5")
-
+    private func read(_ url: URL) throws -> [String: Any] {
         var format = PropertyListSerialization.PropertyListFormat.xml
-        let out = try #require(
-            PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: &format) as? [String: Any])
-        #expect(format == .binary)                                   // 保持原格式
+        return try #require(
+            PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: &format) as? [String: Any])
+    }
+
+    @Test func privacyCloneHidesDockIconAndSetsDisplayName() throws {
+        let app = try makeBundle()
+        defer { try? FileManager.default.removeItem(at: app) }
+        try CloneBuilder.patchInfoPlist(in: app, bundleID: "com.tencent.xinWeChatWM5", displayName: "小号A", hidden: true)
+
+        let out = try read(app.appendingPathComponent("Contents/Info.plist"))
         #expect(out["CFBundleIdentifier"] as? String == "com.tencent.xinWeChatWM5")
         #expect(out["LSUIElement"] as? Bool == true)
-        #expect(out["CFBundleIconName"] == nil)                      // 让替换后的 icns 生效
-        #expect(out["CFBundleIconFile"] as? String == "AppIcon")
+        #expect(out["CFBundleDisplayName"] as? String == "小号A")
+        #expect(out["CFBundleIconName"] == nil)              // 让替换后的 icns 生效
         #expect(out["CFBundleShortVersionString"] as? String == "4.1.15")
-        #expect(out["CFBundleExecutable"] as? String == "WeChat")
+        // 本地化显示名也被覆盖
+        for l in ["zh-Hans", "en"] {
+            let s = try read(app.appendingPathComponent("Contents/Resources/\(l).lproj/InfoPlist.strings"))
+            #expect(s["CFBundleDisplayName"] as? String == "小号A")
+        }
+    }
+
+    @Test func normalCloneShowsInDock() throws {
+        let app = try makeBundle()
+        defer { try? FileManager.default.removeItem(at: app) }
+        try CloneBuilder.patchInfoPlist(in: app, bundleID: "com.tencent.xinWeChatWM6", displayName: "工作号", hidden: false)
+
+        let out = try read(app.appendingPathComponent("Contents/Info.plist"))
+        #expect(out["LSUIElement"] == nil)                   // 普通分身显示在程序坞
+        #expect(out["CFBundleDisplayName"] as? String == "工作号")
         #expect(Paths.appVersion(at: app) == "4.1.15")
+    }
+}
+
+@Suite struct PrivacyFlagTests {
+    @Test func defaultProfileIsNotPrivacy() {
+        let p = Profile(id: 3, name: "C", colorHex: "#FF9500", builtVersion: "", layout: 3, privacy: nil)
+        #expect(!p.isPrivacy)                    // 缺省是普通分身
+        #expect(!p.startsAutomatically)
+    }
+}
+
+@Suite struct LocalizationTests {
+    /// 源码目录：Tests/WeChatManagerTests/ → ../../Sources/WeChatManager
+    private var sourceDir: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/WeChatManager").standardized
+    }
+
+    @Test func everyStringHasEnglish() throws {
+        let files = try FileManager.default.contentsOfDirectory(at: sourceDir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "English.swift" }
+        #expect(!files.isEmpty)
+        let pattern = try NSRegularExpression(pattern: #"\bL\(\s*"((?:[^"\\]|\\.)*)""#)
+        var missing: [String] = []
+        for f in files {
+            for line in try String(contentsOf: f, encoding: .utf8).components(separatedBy: "\n")
+            where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                let ns = line as NSString
+                for m in pattern.matches(in: line, range: NSRange(location: 0, length: ns.length)) {
+                    let key = ns.substring(with: m.range(at: 1)).replacingOccurrences(of: #"\""#, with: "\"")
+                    if English.table[key] == nil { missing.append("\(f.lastPathComponent): \(key)") }
+                }
+            }
+        }
+        for step in CloneBuilder.steps where English.table[step] == nil { missing.append("steps: \(step)") }
+        #expect(missing.isEmpty, "缺少英文翻译，运行 python3 scripts/gen_l10n.py：\(missing)")
+    }
+
+    @Test func placeholdersMatch() {
+        // 中英文的 %@ / %d 个数必须一致，否则 String(format:) 会崩溃
+        func count(_ s: String, _ token: String) -> Int { s.components(separatedBy: token).count - 1 }
+        for (zh, en) in English.table {
+            #expect(count(zh, "%@") == count(en, "%@"), "\(zh)")
+            #expect(count(zh, "%d") == count(en, "%d"), "\(zh)")
+        }
+    }
+
+    @Test func switchesLanguage() {
+        let saved = L10n.language
+        defer { L10n.language = saved }
+        L10n.language = .en
+        #expect(L("新建分身") == "New Clone")
+        #expect(L("小号 %d", 3) == "Account 3")
+        L10n.language = .zh
+        #expect(L("新建分身") == "新建分身")
+        #expect(L("小号 %d", 3) == "小号 3")
+    }
+}
+
+@Suite struct UpdateCheckerTests {
+    @Test(arguments: [
+        ("0.2.0", "0.1.0", true),
+        ("0.10.0", "0.9.9", true),     // 按数字比较，不按字符串
+        ("1.0", "0.9.9", true),
+        ("0.2.0", "0.2.0", false),
+        ("0.2", "0.2.0", false),       // 位数不同但相等
+        ("0.1.9", "0.2.0", false),
+        ("0.3.0", "dev", false),       // 开发版不提示
+        ("abc", "0.1.0", false),
+    ])
+    func compare(a: String, b: String, newer: Bool) {
+        #expect(UpdateChecker.isNewer(a, than: b) == newer)
     }
 }

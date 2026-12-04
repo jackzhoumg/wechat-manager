@@ -6,7 +6,7 @@ enum CloneError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .originalMissing: return "没有找到 /Applications/WeChat.app"
+        case .originalMissing: return L("没有找到 /Applications/WeChat.app")
         case let .message(m): return m
         }
     }
@@ -16,11 +16,16 @@ enum CloneError: LocalizedError {
 enum CloneBuilder {
     static let fm = FileManager.default
 
-    /// 分身格式版本。1：初版；2：去掉程序坞图标（LSUIElement）
-    static let layout = 2
+    /// 分身格式版本。改了分身的构建方式就加 1，已有分身会提示重建
+    static let layout = 3
+
+    /// 创建分身的步骤，界面上逐个打勾
+    static let steps = ["复制微信", "修改配置", "生成图标", "签名"]
 
     /// 复制原版 → 改 BundleID → 换图标 → 签名。已存在的分身 App 会被替换，数据目录不动。
-    static func build(_ profile: Profile) throws -> String {
+    /// 在临时目录里做完全部步骤，最后才替换旧分身：任何一步失败，旧分身都原样保留。
+    /// progress 在后台线程回调，参数是正在进行的步骤序号。
+    static func build(_ profile: Profile, progress: ((Int) -> Void)? = nil) throws -> String {
         guard fm.fileExists(atPath: Paths.originalApp.path),
               let version = Paths.appVersion(at: Paths.originalApp) else { throw CloneError.originalMissing }
         try Paths.ensureDirs()
@@ -31,18 +36,23 @@ enum CloneBuilder {
         defer { try? fm.removeItem(at: staging) }
 
         // APFS 上 copyItem 走 clonefile，几乎不占额外空间
+        progress?(0)
         try fm.copyItem(at: Paths.originalApp, to: staging)
-
         // 去掉分享扩展和文件提供程序扩展，避免和原版微信的扩展重复注册
         try? fm.removeItem(at: staging.appendingPathComponent("Contents/PlugIns"))
 
-        try patchInfoPlist(in: staging, bundleID: profile.bundleID)
+        progress?(1)
+        try patchInfoPlist(in: staging, bundleID: profile.bundleID,
+                           displayName: profile.name, hidden: profile.isPrivacy)
+        progress?(2)
         try writeBadgedIcon(in: staging, profile: profile)
+        progress?(3)
         try SigningIdentity.sign(staging)
 
         if fm.fileExists(atPath: dst.path) { try fm.removeItem(at: dst) }
         try fm.moveItem(at: staging, to: dst)
         LSRegisterURL(dst as CFURL, true)
+        progress?(steps.count)
         return version
     }
 
@@ -64,21 +74,45 @@ enum CloneBuilder {
 
     // MARK: - 内部
 
-    static func patchInfoPlist(in app: URL, bundleID: String) throws {
+    static func patchInfoPlist(in app: URL, bundleID: String, displayName: String, hidden: Bool) throws {
         let url = app.appendingPathComponent("Contents/Info.plist")
         let data = try Data(contentsOf: url)
         var format = PropertyListSerialization.PropertyListFormat.xml
         guard var dict = try PropertyListSerialization.propertyList(from: data, format: &format) as? [String: Any] else {
-            throw CloneError.message("Info.plist 格式不对")
+            throw CloneError.message(L("Info.plist 格式不对"))
         }
         dict["CFBundleIdentifier"] = bundleID
         // 删掉 CFBundleIconName，让系统使用我们替换后的 AppIcon.icns，而不是 Assets.car 里的原图标
         dict.removeValue(forKey: "CFBundleIconName")
         dict["CFBundleIconFile"] = "AppIcon"
-        // 不在程序坞和 ⌘Tab 里显示
-        dict["LSUIElement"] = true
+        dict["CFBundleDisplayName"] = displayName
+        dict["CFBundleName"] = displayName
+        // 隐私分身不在程序坞和 ⌘Tab 里显示；普通分身正常显示，用自定义显示名
+        if hidden { dict["LSUIElement"] = true } else { dict.removeValue(forKey: "LSUIElement") }
         let out = try PropertyListSerialization.data(fromPropertyList: dict, format: format, options: 0)
         try out.write(to: url, options: .atomic)
+
+        // 微信各语言的本地化显示名会覆盖 Info.plist，逐个改掉
+        try overrideLocalizedName(in: app, displayName: displayName)
+    }
+
+    /// 覆盖 Resources/*.lproj/InfoPlist.strings 里的显示名，否则程序坞和访达仍显示"微信"
+    private static func overrideLocalizedName(in app: URL, displayName: String) throws {
+        let resources = app.appendingPathComponent("Contents/Resources")
+        guard let entries = try? fm.contentsOfDirectory(at: resources, includingPropertiesForKeys: nil) else { return }
+        for lproj in entries where lproj.pathExtension == "lproj" {
+            let strings = lproj.appendingPathComponent("InfoPlist.strings")
+            guard let data = try? Data(contentsOf: strings) else { continue }
+            // 微信的 .strings 是 UTF-16 的 OpenStep 文本格式，PropertyListSerialization 能读、不能写。
+            // 读出来后统一写成二进制 plist，系统照样能识别本地化显示名。
+            var readFormat = PropertyListSerialization.PropertyListFormat.binary
+            guard var dict = try? PropertyListSerialization.propertyList(from: data, format: &readFormat) as? [String: Any]
+            else { continue }
+            dict["CFBundleDisplayName"] = displayName
+            dict["CFBundleName"] = displayName
+            let out = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+            try out.write(to: strings, options: .atomic)
+        }
     }
 
     /// 在原图标右下角画一个彩色圆形角标，标上备注名的首字

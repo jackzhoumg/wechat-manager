@@ -6,6 +6,12 @@ struct Profile: Codable, Identifiable, Equatable {
     var colorHex: String        // 图标角标颜色
     var builtVersion: String    // 构建时原版微信的版本
     var layout: Int?            // 构建时的分身格式版本，低于 CloneBuilder.layout 就需要重建
+    var privacy: Bool?          // 隐私分身：不显示程序坞图标，锁定时隐藏。缺省为普通分身
+    var autoStart: Bool?        // WeChatManager 启动时自动打开这个分身
+
+    /// 隐私分身。普通分身在程序坞和访达里正常显示备注名，不受锁定影响
+    var isPrivacy: Bool { privacy ?? false }
+    var startsAutomatically: Bool { autoStart ?? false }
 
     var bundleID: String { "com.tencent.xinWeChatWM\(id)" }
     var appURL: URL { Paths.clones.appendingPathComponent("WeChat-\(id).app") }

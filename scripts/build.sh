@@ -37,12 +37,20 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
 EOF
+
+# 资源：App 图标；assets 里放了 donate-wechat.png / donate-alipay.png 就一起打包，否则界面显示占位
+mkdir -p "$APP/Contents/Resources"
+cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+for f in assets/donate-wechat.png assets/donate-alipay.png; do
+    [[ -f "$f" ]] && cp "$f" "$APP/Contents/Resources/"
+done
 
 # 有固定证书就用它签名：签名身份不变，系统授予的辅助功能权限在重新编译后依然有效。
 # 证书在第一次创建分身时生成；还没有的话先用 ad-hoc 签名。
