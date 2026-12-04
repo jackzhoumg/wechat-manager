@@ -1,0 +1,42 @@
+name: Release
+
+# 推送 v 开头的 tag（例如 v0.1.0）时编译并发布到 GitHub Releases
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests
+        run: ./scripts/test.sh
+
+      - name: Build app
+        env:
+          VERSION: ${{ github.ref_name }}
+          UNIVERSAL: "1"
+        run: |
+          ./scripts/build.sh
+          lipo -info build/WeChatManager.app/Contents/MacOS/WeChatManager
+
+      - name: Package
+        run: |
+          ditto -c -k --keepParent build/WeChatManager.app "WeChatManager-${GITHUB_REF_NAME}.zip"
+          shasum -a 256 "WeChatManager-${GITHUB_REF_NAME}.zip" > "WeChatManager-${GITHUB_REF_NAME}.zip.sha256"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "WeChatManager-${GITHUB_REF_NAME}.zip" \
+            "WeChatManager-${GITHUB_REF_NAME}.zip.sha256" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

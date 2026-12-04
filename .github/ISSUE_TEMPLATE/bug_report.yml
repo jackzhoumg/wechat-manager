@@ -1,0 +1,44 @@
+name: 问题反馈
+description: 报告一个 bug
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先看 README 的"常见问题"。**不要贴聊天截图、微信号或任何账号信息。**
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 你做了什么，期望发生什么，实际发生了什么
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本
+      placeholder: 例如 macOS 15.2，Apple Silicon
+    validations:
+      required: true
+  - type: input
+    id: wechat
+    attributes:
+      label: 微信版本
+      description: 原版微信 → 关于微信
+      placeholder: 例如 4.1.15
+    validations:
+      required: true
+  - type: input
+    id: manager
+    attributes:
+      label: WeChatManager 版本
+      description: 菜单 → 设置 → 版本
+    validations:
+      required: true
+  - type: dropdown
+    id: ax
+    attributes:
+      label: 是否已授予辅助功能权限
+      options: ["是", "否", "不确定"]
+    validations:
+      required: true

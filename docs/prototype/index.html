@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>WeChat Manager 交互原型</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    height: 100vh; overflow: hidden; user-select: none;
+    background: linear-gradient(135deg, #3a6186 0%, #89253e 100%);
+  }
+
+  /* 菜单栏 */
+  .menubar {
+    height: 26px; background: rgba(30,30,30,.55); backdrop-filter: blur(20px);
+    color: #fff; font-size: 13px; display: flex; align-items: center;
+    justify-content: space-between; padding: 0 12px;
+  }
+  .menubar .left span { margin-right: 18px; }
+  .menubar .left b { margin-right: 18px; }
+  .menubar .right { display: flex; align-items: center; gap: 16px; }
+  .tray {
+    width: 26px; height: 20px; border-radius: 4px; display: flex;
+    align-items: center; justify-content: center; cursor: pointer;
+  }
+  .tray.active { background: rgba(255,255,255,.25); }
+  .tray svg { width: 15px; height: 15px; fill: #fff; }
+
+  /* 下拉面板 */
+  .panel {
+    position: absolute; top: 30px; right: 120px; width: 280px;
+    background: rgba(246,246,246,.92); backdrop-filter: blur(30px);
+    border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.35);
+    border: .5px solid rgba(0,0,0,.15); padding: 6px; font-size: 13px; color: #222;
+    display: none;
+  }
+  .panel.show { display: block; }
+
+  .locked { text-align: center; padding: 22px 10px 16px; }
+  .locked .icon { font-size: 34px; margin-bottom: 8px; }
+  .locked .title { font-weight: 600; margin-bottom: 4px; }
+  .locked .sub { color: #888; font-size: 12px; margin-bottom: 16px; }
+  .btn {
+    background: #007aff; color: #fff; border: none; border-radius: 6px;
+    padding: 6px 16px; font-size: 13px; cursor: pointer;
+  }
+  .btn:hover { background: #0068d9; }
+
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 8px 8px; color: #888; font-size: 11px;
+  }
+  .row {
+    display: flex; align-items: center; padding: 6px 8px; border-radius: 5px; cursor: pointer;
+  }
+  .row:hover { background: #007aff; color: #fff; }
+  .row:hover .meta { color: rgba(255,255,255,.8); }
+  .avatar {
+    width: 26px; height: 26px; border-radius: 6px; color: #fff; font-size: 12px;
+    display: flex; align-items: center; justify-content: center; margin-right: 10px; font-weight: 600;
+  }
+  .name { flex: 1; }
+  .meta { font-size: 11px; color: #888; display: flex; align-items: center; gap: 5px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #c7c7c7; }
+  .dot.on { background: #34c759; }
+  .sep { height: 1px; background: rgba(0,0,0,.1); margin: 5px 8px; }
+  .item { padding: 5px 8px; border-radius: 5px; cursor: pointer; display: flex; justify-content: space-between; }
+  .item:hover { background: #007aff; color: #fff; }
+  .item .key { color: #999; }
+  .item:hover .key { color: rgba(255,255,255,.8); }
+
+  /* Touch ID 弹窗 */
+  .mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,.25);
+    display: none; align-items: center; justify-content: center;
+  }
+  .mask.show { display: flex; }
+  .dialog {
+    width: 300px; background: #ececec; border-radius: 12px; padding: 22px 20px 16px;
+    text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.4); font-size: 13px;
+  }
+  .finger {
+    width: 60px; height: 60px; margin: 4px auto 12px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 38px;
+    cursor: pointer; transition: transform .2s;
+  }
+  .finger:hover { transform: scale(1.08); }
+  .finger.ok { color: #34c759; }
+  .dialog .t { font-weight: 600; margin-bottom: 4px; }
+  .dialog .s { color: #666; font-size: 12px; margin-bottom: 16px; }
+  .dialog .actions { display: flex; justify-content: space-between; }
+  .dialog .plain {
+    background: #fff; border: .5px solid #ccc; border-radius: 6px; padding: 4px 12px;
+    font-size: 13px; cursor: pointer;
+  }
+
+  /* 提示条 */
+  .toast {
+    position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,.75); color: #fff; padding: 8px 16px; border-radius: 8px;
+    font-size: 13px; opacity: 0; transition: opacity .3s;
+  }
+  .toast.show { opacity: 1; }
+
+  .hint a { color: #fff; text-decoration: underline; cursor: pointer; }
+  .item.update { color: #c25e00; }
+  .stop { margin-left: 6px; opacity: .6; padding: 0 3px; }
+  .stop:hover { opacity: 1; }
+  .hint {
+    position: fixed; left: 24px; bottom: 24px; color: rgba(255,255,255,.85);
+    font-size: 12px; line-height: 1.8;
+  }
+</style>
+</head>
+<body>
+
+<div class="menubar">
+  <div class="left"><b></b><b>Finder</b><span>文件</span><span>编辑</span><span>显示</span></div>
+  <div class="right">
+    <div class="tray" id="tray" title="WeChat Manager">
+      <svg id="trayIcon" viewBox="0 0 24 24"></svg>
+    </div>
+    <span>🔋</span><span>📶</span><span id="clock"></span>
+  </div>
+</div>
+
+<div class="panel" id="panel"></div>
+
+<div class="mask" id="mask">
+  <div class="dialog">
+    <div class="finger" id="finger" title="点击模拟指纹">☝︎</div>
+    <div class="t">WeChat Manager</div>
+    <div class="s">使用 Touch ID 解锁账号列表</div>
+    <div class="actions">
+      <button class="plain" id="usePwd">使用密码…</button>
+      <button class="plain" id="cancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="hint">
+  原型说明：点击右上角菜单栏的锁图标。原版微信不在列表里，照常使用。<br>
+  锁定后分身继续运行、窗口隐藏；想看分身窗口必须先解锁。10 分钟无操作或锁屏时自动锁定。<br>
+  演示：<a id="simDock">模拟锁定时从程序坞点开分身</a> · <a id="simUpdate">模拟原版微信升级</a>
+</div>
+
+<script>
+const ICON_LOCK   = '<path d="M17 9V7A5 5 0 0 0 7 7v2H5v13h14V9h-2zM9 7a3 3 0 0 1 6 0v2H9V7z"/>';
+const ICON_UNLOCK = '<path d="M17 9H9V7a3 3 0 0 1 5.8-1.1l1.9-.6A5 5 0 0 0 7 7v2H5v13h14V9h-2z"/>';
+
+const accounts = [
+  { name: '小号 A', color: '#ff9500', running: false, version: '4.0.5' },
+  { name: '小号 B', color: '#af52de', running: false, version: '4.0.5' },
+];
+let mainVersion = '4.0.5';   // /Applications/WeChat.app 的版本
+
+let locked = true;
+let idleTimer = null;
+const IDLE_SECONDS = 10 * 60;
+
+const $ = id => document.getElementById(id);
+const panel = $('panel'), tray = $('tray');
+let afterUnlock = null;
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function askUnlock(then) {
+  afterUnlock = then || null;
+  $('mask').classList.add('show');
+}
+
+function initial(name) {
+  return /[A-Za-z0-9]$/.test(name) ? name.slice(-1) : name[0];
+}
+
+function render() {
+  $('trayIcon').innerHTML = locked ? ICON_LOCK : ICON_UNLOCK;
+
+  if (locked) {
+    panel.innerHTML = `
+      <div class="locked">
+        <div class="icon">🔒</div>
+        <div class="title">已锁定</div>
+        <div class="sub">分身窗口已隐藏，仍在后台接收消息</div>
+        <button class="btn" id="unlockBtn">使用 Touch ID 解锁</button>
+      </div>`;
+    $('unlockBtn').onclick = () => askUnlock();
+    return;
+  }
+
+  const outdated = accounts.filter(a => a.version !== mainVersion);
+  const updateRow = outdated.length ? `
+    <div class="item update" id="rebuild">
+      <span>⚠️ 微信已更新到 ${mainVersion}，重建 ${outdated.length} 个分身</span>
+    </div><div class="sep"></div>` : '';
+
+  const rows = accounts.map((a, i) => `
+    <div class="row" data-i="${i}">
+      <div class="avatar" style="background:${a.color}">${initial(a.name)}</div>
+      <div class="name">${a.name}</div>
+      <div class="meta">
+        <span class="dot ${a.running ? 'on' : ''}"></span>${a.running ? '运行中' : '未启动'}
+        ${a.running ? `<span class="stop" data-stop="${i}" title="退出这个分身">✕</span>` : ''}
+      </div>
+    </div>`).join('');
+
+  panel.innerHTML = `
+    <div class="header"><span>分身（原版微信不受管理）</span><span>10 分钟无操作锁定</span></div>
+    ${updateRow}
+    ${rows}
+    <div class="sep"></div>
+    <div class="item" id="newClone"><span>新建分身…</span></div>
+    <div class="item" id="lockNow"><span>立即锁定</span><span class="key">⌃⌥L</span></div>
+    <div class="sep"></div>
+    <div class="item" id="quit"><span>退出管理工具</span><span class="key">⌘Q</span></div>`;
+
+  panel.querySelectorAll('.row').forEach(r => r.onclick = e => {
+    const a = accounts[r.dataset.i];
+    if (e.target.dataset.stop !== undefined) {
+      a.running = false; toast(`已退出「${a.name}」`);
+    } else if (a.running) {
+      toast(`已切换到「${a.name}」窗口`);
+    } else {
+      a.running = true; toast(`已启动「${a.name}」`);
+    }
+    render();
+  });
+  if (outdated.length) $('rebuild').onclick = rebuild;
+  $('newClone').onclick = () => {
+    const name = prompt('分身备注名', `小号 ${String.fromCharCode(65 + accounts.length)}`);
+    if (!name) return;
+    const colors = ['#007aff', '#ff3b30', '#5ac8fa', '#ffcc00'];
+    accounts.push({ name, color: colors[accounts.length % colors.length], running: false, version: mainVersion });
+    toast(`已创建「${name}」：复制 → 改 BundleID → 换图标 → 签名`);
+    render();
+  };
+  $('lockNow').onclick = () => lock('已锁定，分身窗口已隐藏');
+  $('quit').onclick = () => {
+    if (!confirm('退出管理工具后分身失去保护，将同时退出所有分身。继续？')) return;
+    accounts.forEach(a => a.running = false);
+    lock('已退出所有分身');
+  };
+}
+
+function rebuild() {
+  const list = accounts.filter(a => a.version !== mainVersion);
+  const wasRunning = list.filter(a => a.running);
+  toast(`正在重建 ${list.length} 个分身…（运行中的会先退出再自动重启）`);
+  setTimeout(() => {
+    list.forEach(a => a.version = mainVersion);
+    toast(`重建完成，数据和登录状态保留${wasRunning.length ? `，已重启 ${wasRunning.length} 个` : ''}`);
+    render();
+  }, 1500);
+}
+
+function lock(msg) {
+  locked = true;
+  clearTimeout(idleTimer);
+  render();
+  toast(msg);
+}
+
+function unlock() {
+  const f = $('finger');
+  f.classList.add('ok');
+  setTimeout(() => {
+    f.classList.remove('ok');
+    $('mask').classList.remove('show');
+    locked = false;
+    resetIdle();
+    render();
+    if (afterUnlock) { afterUnlock(); afterUnlock = null; }
+    else { panel.classList.add('show'); tray.classList.add('active'); }
+  }, 400);
+}
+
+function resetIdle() {
+  if (locked) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => lock('10 分钟无操作，自动锁定'), IDLE_SECONDS * 1000);
+}
+
+// 原型演示用：模拟锁定时从程序坞 / ⌘Tab 点开分身
+$('simDock').onclick = e => {
+  e.stopPropagation();
+  const a = accounts.find(x => x.running);
+  if (!a) { toast('先解锁并启动一个分身'); return; }
+  if (!locked) { toast(`已切换到「${a.name}」窗口（未锁定，直接显示）`); return; }
+  toast(`「${a.name}」窗口被拦截并隐藏，需要解锁`);
+  askUnlock(() => toast(`已解锁，显示「${a.name}」窗口`));
+};
+// 原型演示用：模拟原版微信升级
+$('simUpdate').onclick = e => {
+  e.stopPropagation();
+  mainVersion = '4.0.6';
+  render();
+  toast('原版微信已升级到 4.0.6，解锁后菜单里会提示重建');
+};
+
+tray.onclick = e => {
+  e.stopPropagation();
+  panel.classList.toggle('show');
+  tray.classList.toggle('active', panel.classList.contains('show'));
+};
+panel.onclick = e => e.stopPropagation();
+document.addEventListener('click', () => { panel.classList.remove('show'); tray.classList.remove('active'); });
+
+$('finger').onclick = unlock;
+$('usePwd').onclick = () => { if (prompt('输入开机密码（原型中任意输入）') !== null) unlock(); };
+$('cancel').onclick = () => { afterUnlock = null; $('mask').classList.remove('show'); };
+
+['mousemove', 'keydown', 'click'].forEach(ev => document.addEventListener(ev, resetIdle));
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.altKey && e.code === 'KeyL' && !locked) lock('已锁定');
+});
+
+setInterval(() => {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleDateString('zh-CN', { weekday: 'short' }) + ' ' +
+    d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}, 1000);
+
+render();
+</script>
+</body>
+</html>
